@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "FortniteStatisticsService": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ENVIRONMENT_DEV": "Development"
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+stages:
+  - setup-service
+  - build-service
+
+variables:
+  PATH_SERVICE: FortniteStatisticsService
+  PATH_API: FortniteStatisticsApi
+  PORT_API: 8456	
+
+services:
+  - docker:24.0.5-dind
+
+get_proyect_info_service:
+  stage: setup-service
+  only:     
+     # changes:
+     #   - $PATH_SERVICE/*
+     #   - $PATH_SERVICE/**/*
+     refs:
+       - master
+
+  tags:
+    - somber-docker
+  script: 
+    # obtiene el nombre del proyecto, el nombre de la imagen y el nombre del contenedor  
+    - chmod 755 ./get_project_info.sh
+    - PROJECT_INFO=$(./get_project_info.sh $PATH_SERVICE)  
+    - eval $PROJECT_INFO
+    - mkdir shared_data_service
+    - echo "ASSEMBLY_NAME=$ASSEMBLY_NAME" > shared_data_service/variables_env
+    - echo "CONTAINER_NAME=$CONTAINER_NAME" >> shared_data_service/variables_env
+    - echo "IMAGE_NAME=$IMAGE_NAME" >> shared_data_service/variables_env
+
+
+  artifacts:
+    paths:
+      - shared_data_service/
+
+build_image_service:
+    stage: build-service
+    only:     
+     # changes:
+     #   - $PATH_SERVICE/*
+     #   - $PATH_SERVICE/**/*
+      refs:
+        - master
+    tags:
+        - somber-docker
+    script:
+      # carga las variables de entorno
+      - source shared_data_service/variables_env
+
+      # construye la imagen y le agrega el tag del repositorio docker hosted de nexus
+      - docker build --build-arg ASSEMBLY_NAME=$ASSEMBLY_NAME --build-arg SOURCE_NUGET_GROUP=$SOURCE_NUGET_GROUP --build-arg USER_NUGET=$USER_NUGET --build-arg PASS_NUGET=$PASS_NUGET -t $SOURCE_REGISTRY/$IMAGE_NAME -f Dockerfile .
+
+    #login en el repositorio docker hosted de nexus, sube la imagen y la borra
+      - docker login -u $USER_REGISTRY -p $PASS_REGISTRY $SOURCE_REGISTRY
+      - docker push $SOURCE_REGISTRY/$IMAGE_NAME
+      - docker image rm $SOURCE_REGISTRY/$IMAGE_NAME
+
+      # elimina el contenedor basado en esta imagen si existe
+      - docker rm -f $CONTAINER_NAME 2>/dev/null || true
+
+      # login en el repositorio docker group y crea contenedor con ella
+      - docker login -u $USER_DOCKER -p $PASS_DOCKER $SOURCE_DOCKER
+      - docker pull $SOURCE_DOCKER/$IMAGE_NAME
+      - docker run -d --restart unless-stopped --name $CONTAINER_NAME $SOURCE_DOCKER/$IMAGE_NAME
+  
+
+
